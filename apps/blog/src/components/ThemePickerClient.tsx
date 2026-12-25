@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Theme } from "../types";
 
 declare global {
@@ -13,9 +13,16 @@ interface Props {
   themes: Theme[];
 }
 
+const subscribeToNothing = () => () => {};
+const getInitialTheme = () => window.getStoredTheme?.() || window.DEFAULT_THEME;
+const getServerTheme = () => "";
+
 export default function ThemePickerClient({ themes }: Props) {
   const [isOpen, setIsOpen] = useState(false);
-  const [currentTheme, setCurrentTheme] = useState<string>("");
+  // The stored theme lives in localStorage, so it is only known after hydration.
+  const storedTheme = useSyncExternalStore(subscribeToNothing, getInitialTheme, getServerTheme);
+  const [selectedTheme, setSelectedTheme] = useState<string | null>(null);
+  const currentTheme = selectedTheme ?? storedTheme;
   const [searchQuery, setSearchQuery] = useState("");
   const [focusedIndex, setFocusedIndex] = useState(-1);
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -35,11 +42,6 @@ export default function ThemePickerClient({ themes }: Props) {
     }
     return a.name.localeCompare(b.name);
   });
-
-  useEffect(() => {
-    const stored = window.getStoredTheme?.() || window.DEFAULT_THEME;
-    setCurrentTheme(stored);
-  }, []);
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -64,14 +66,9 @@ export default function ThemePickerClient({ themes }: Props) {
     };
   }, [isOpen, currentTheme]);
 
-  // Reset focused index when search changes
-  useEffect(() => {
-    setFocusedIndex(-1);
-  }, [searchQuery]);
-
   const handleThemeSelect = useCallback((slug: string) => {
     window.applyTheme?.(slug);
-    setCurrentTheme(slug);
+    setSelectedTheme(slug);
     setIsOpen(false);
     setSearchQuery("");
     setFocusedIndex(-1);
@@ -175,7 +172,10 @@ export default function ThemePickerClient({ themes }: Props) {
               placeholder="Search themes..."
               className="w-full rounded border border-300 bg-100 px-3 py-1.5 text-sm text-600 placeholder:text-400 focus:border-blue focus:outline-none"
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setFocusedIndex(-1);
+              }}
               aria-label="Search themes"
               aria-controls="theme-listbox"
               aria-activedescendant={
