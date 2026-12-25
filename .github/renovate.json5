@@ -40,6 +40,11 @@
       matchPackageNames: ["/typescript/", "/^@typescript-eslint//"],
     },
     {
+      description: "astro check does not support TypeScript 7",
+      matchPackageNames: ["typescript"],
+      allowedVersions: "<7",
+    },
+    {
       description: "Group Nix flake inputs",
       matchManagers: ["nix"],
       groupName: "nix",
