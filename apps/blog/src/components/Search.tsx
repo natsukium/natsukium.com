@@ -1,4 +1,4 @@
-import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { type FormEvent, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Card from "@components/Card";
 import type { CollectionEntry } from "astro:content";
 import Fuse from "fuse.js";
@@ -19,13 +19,32 @@ interface SearchResult {
   refIndex: number;
 }
 
+const subscribeToNothing = () => () => {};
+const getQueryFromUrl = () => new URLSearchParams(window.location.search).get("q") ?? "";
+const getServerQuery = () => "";
+
+const syncQueryToUrl = (query: string) => {
+  if (query.length > 0) {
+    const searchParams = new URLSearchParams(window.location.search);
+    searchParams.set("q", query);
+    const newRelativePathQuery = `${window.location.pathname}?${searchParams.toString()}`;
+    history.replaceState(history.state, "", newRelativePathQuery);
+  } else {
+    history.replaceState(history.state, "", window.location.pathname);
+  }
+};
+
 export default function SearchBar({ searchList }: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
-  const [inputVal, setInputVal] = useState("");
-  const [searchResults, setSearchResults] = useState<SearchResult[] | null>(null);
+  // The page is prerendered, so the query in the URL is only known after hydration.
+  // It fills the input until the user types something.
+  const urlQuery = useSyncExternalStore(subscribeToNothing, getQueryFromUrl, getServerQuery);
+  const [typedVal, setTypedVal] = useState<string | null>(null);
+  const inputVal = typedVal ?? urlQuery;
 
   const handleChange = (e: FormEvent<HTMLInputElement>) => {
-    setInputVal(e.currentTarget.value);
+    setTypedVal(e.currentTarget.value);
+    syncQueryToUrl(e.currentTarget.value);
   };
 
   const fuse = useMemo(
@@ -39,35 +58,19 @@ export default function SearchBar({ searchList }: Props) {
     [searchList],
   );
 
-  useEffect(() => {
-    // if URL has search query,
-    // insert that search query in input field
-    const searchUrl = new URLSearchParams(window.location.search);
-    const searchStr = searchUrl.get("q");
-    if (searchStr) setInputVal(searchStr);
+  // Search only if input value is more than one character
+  const searchResults = useMemo<SearchResult[]>(
+    () => (inputVal.length > 1 ? fuse.search(inputVal) : []),
+    [inputVal, fuse],
+  );
 
+  useEffect(() => {
     // put focus cursor at the end of the string
+    const queryLength = getQueryFromUrl().length;
     setTimeout(() => {
-      inputRef.current!.selectionStart = inputRef.current!.selectionEnd = searchStr?.length || 0;
+      inputRef.current!.selectionStart = inputRef.current!.selectionEnd = queryLength;
     }, 50);
   }, []);
-
-  useEffect(() => {
-    // Add search result only if
-    // input value is more than one character
-    const inputResult = inputVal.length > 1 ? fuse.search(inputVal) : [];
-    setSearchResults(inputResult);
-
-    // Update search string in URL
-    if (inputVal.length > 0) {
-      const searchParams = new URLSearchParams(window.location.search);
-      searchParams.set("q", inputVal);
-      const newRelativePathQuery = `${window.location.pathname}?${searchParams.toString()}`;
-      history.replaceState(history.state, "", newRelativePathQuery);
-    } else {
-      history.replaceState(history.state, "", window.location.pathname);
-    }
-  }, [inputVal, fuse]);
 
   return (
     <>
@@ -94,14 +97,14 @@ export default function SearchBar({ searchList }: Props) {
 
       {inputVal.length > 1 && (
         <div className="mt-8">
-          Found {searchResults?.length}
-          {searchResults?.length && searchResults?.length === 1 ? " result" : " results"} for &#39;
+          Found {searchResults.length}
+          {searchResults.length === 1 ? " result" : " results"} for &#39;
           {inputVal}&#39;
         </div>
       )}
 
       <ul>
-        {searchResults?.map(({ item, refIndex }) => (
+        {searchResults.map(({ item, refIndex }) => (
           <Card
             href={`/posts/${item.slug}/`}
             frontmatter={item.data}
