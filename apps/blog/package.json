@@ -42,7 +42,7 @@
     "@tailwindcss/typography": "0.5.20",
     "@tailwindcss/vite": "4.3.5",
     "@types/github-slugger": "2.0.0",
-    "@types/react": "19.3.3",
+    "@types/react": "19.3.4",
     "@typescript-eslint/parser": "8.75.0",
     "globals": "17.15.1",
     "react": "19.3.1",
